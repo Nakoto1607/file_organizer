@@ -4,6 +4,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 import threading
 import queue
+import json
 
 # Friendly file types shown in the Add/Edit dialog: {category: [(extension, description), ...]}
 FILE_TYPES = {
@@ -14,6 +15,17 @@ FILE_TYPES = {
     "Audio": [(".mp3", "MP3 music"), (".wav", "WAV audio"), (".flac", "FLAC audio"), (".m4a", "M4A audio")],
     "Archives": [(".zip", "ZIP archive"), (".rar", "RAR archive"), (".7z", "7-Zip archive"), (".tar", "TAR archive"), (".gz", "GZ archive")],
     "Programs": [(".exe", "Windows program"), (".dmg", "Mac installer"), (".deb", "Linux package"), (".iso", "Disk image")],
+}
+
+# Where the app remembers your settings (in your home folder, works on every OS)
+SETTINGS_FILE = Path.home() / ".file_organizer_settings.json"
+
+# The folders the app starts with the first time it runs
+DEFAULT_FOLDERS = {
+    "Images": [".jpg", ".jpeg", ".png", ".webp"],
+    "Documents": [".pdf", ".txt"],
+    "Videos": [".mp4", ".mov", ".avi"],
+    "Audio": [".mp3", ".wav"],
 }
 
 # Quick lookup: {".pdf": "PDF document", ...} used by the info button
@@ -29,15 +41,14 @@ class FileOrganizer(ctk.CTk): # Make a class that IS the window
         
         # Data the app remembers
         downloads = Path.home() / "Downloads"
-        self.target_folder = downloads if downloads.exists() else Path.home()  # Default folder to organize
-        self.folders = {
-            "Images": [".jpg", ".jpeg", ".png", ".webp"],
-            "Documents": [".pdf", ".txt"],
-            "Videos": [".mp4", ".mov", ".avi"],
-            "Audio": [".mp3", ".wav"]
-        }
+        self.target_folder = downloads if downloads.exists() else Path.home() # Default folder to organize
+        self.folders = {name: list(exts) for name, exts in DEFAULT_FOLDERS.items()}
+        self.saved_ticks = {} # Which boxes were ticked last time: {"Images": True, ...}
         
-        self.build_interface()  # Create all the widgets
+        self.load_settings() # Replace the defaults with saved settings, if there are any
+        
+        self.build_interface() # Create all the widgets
+        self.protocol("WM_DELETE_WINDOW", self.on_close)  # Run on_close when the window is closed
     
     # ===== Interface =====
     def build_interface(self):
@@ -80,7 +91,7 @@ class FileOrganizer(ctk.CTk): # Make a class that IS the window
         
         for name, exts in self.folders.items():
             # Keep the previous tick if it existed, otherwise start ticked
-            var = old_vars.get(name, ctk.BooleanVar(value=True))
+            var = old_vars.get(name, ctk.BooleanVar(value=self.saved_ticks.get(name, True)))
             self.folder_vars[name] = var
             
             row = ctk.CTkFrame(self.folders_frame, fg_color="transparent")
@@ -100,6 +111,42 @@ class FileOrganizer(ctk.CTk): # Make a class that IS the window
         if chosen:  # Empty string means the user cancelled
             self.target_folder = Path(chosen)
             self.folder_label.configure(text=f"Folder: {self.target_folder}")
+            self.save_settings()
+    
+    def load_settings(self):
+        try:
+            data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return # No file yet (first run) or it's damaged: keep the defaults
+        if not isinstance(data, dict):
+            return
+        
+        folders = data.get("folders")
+        if isinstance(folders, dict) and all(isinstance(v, list) for v in folders.values()):
+            self.folders = {name: list(exts) for name, exts in folders.items()}
+        
+        target = data.get("target_folder")
+        if target and Path(target).is_dir():  # Ignore it if the folder was deleted or moved
+            self.target_folder = Path(target)
+        
+        ticks = data.get("ticked")
+        if isinstance(ticks, dict):
+            self.saved_ticks = ticks
+    
+    def save_settings(self):
+        data ={
+            "target_folder": str(self.target_folder),
+            "folders": self.folders,
+            "ticked": {name: var.get() for name, var in self.folder_vars.items()},
+        }
+        try:
+            SETTINGS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        except OSError:
+            pass  # Failing to save shouldn't crash the app
+    
+    def on_close(self):
+        self.save_settings()  # Also captures which boxes are ticked
+        self.destroy()
     
     def show_folder_info(self, name):
         # Turns [".pdf", ".txt"] into a readable list for the popup
@@ -178,6 +225,7 @@ class FileOrganizer(ctk.CTk): # Make a class that IS the window
             self.folders[name] = exts  # New folder, or same name with new file types
         
         self.refresh_checkboxes()
+        self.save_settings()
         dialog.destroy()
     
     def organize_files(self):
@@ -280,6 +328,7 @@ class FileOrganizer(ctk.CTk): # Make a class that IS the window
             del self.folders[name]
             del self.folder_vars[name]
             self.refresh_checkboxes()
+            self.save_settings()
 
 
 # ---------- Run the app ----------
