@@ -1,0 +1,82 @@
+name: Build apps
+
+on:
+  push:
+    tags:
+      - "v*"          # runs when you push a tag like v1.0.0
+  workflow_dispatch:  # also lets you run it by hand from the Actions tab
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: FileOrganizer-Windows
+          - os: macos-latest
+            artifact: FileOrganizer-macOS-AppleSilicon
+          - os: macos-15-intel
+            artifact: FileOrganizer-macOS-Intel
+          - os: ubuntu-latest
+            artifact: FileOrganizer-Linux
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Tk (Linux only)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --collect-all customtkinter --name FileOrganizer main.py
+          mv dist/FileOrganizer.exe dist/${{ matrix.artifact }}.exe
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --noconfirm --windowed --collect-all customtkinter --name FileOrganizer main.py
+          ditto -c -k --keepParent dist/FileOrganizer.app dist/${{ matrix.artifact }}.zip
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          pyinstaller --noconfirm --onefile --collect-all customtkinter --name FileOrganizer main.py
+          tar -czf dist/${{ matrix.artifact }}.tar.gz -C dist FileOrganizer
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}.*
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: gh release create "$TAG" release-files/* --repo "$REPO" --title "File Organizer $TAG" --generate-notes
