@@ -42,8 +42,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          pyinstaller --noconfirm --onefile --windowed --collect-all customtkinter --name FileOrganizer main.py
-          mv dist/FileOrganizer.exe dist/${{ matrix.artifact }}.exe
+          pyinstaller --noconfirm --windowed --collect-all customtkinter --name FileOrganizer main.py
+          python -c "import shutil; shutil.make_archive('dist/${{ matrix.artifact }}', 'zip', 'dist', 'FileOrganizer')"
 
       - name: Build (macOS)
         if: runner.os == 'macOS'

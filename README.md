@@ -20,7 +20,7 @@ Go to the [Releases page](https://github.com/<your-username>/file_organizer/rele
 
 | System | File |
 |--------|------|
-| Windows | `FileOrganizer-Windows.exe` |
+| Windows | `FileOrganizer-Windows.zip` |
 | Mac with Apple Silicon (M1 or newer) | `FileOrganizer-macOS-AppleSilicon.zip` |
 | Mac with an Intel chip | `FileOrganizer-macOS-Intel.zip` |
 | Linux | `FileOrganizer-Linux.tar.gz` |
@@ -29,9 +29,9 @@ Not sure which Mac you have? Open the Apple menu, choose **About This Mac**, and
 
 ### First launch
 
-These apps are not code-signed (signing costs money every year), so your system will show a warning the first time. This is normal for small independent apps.
+These apps are not code-signed (a signing certificate costs money every year), so your system will show a warning the first time. This is normal for small independent apps.
 
-- **Windows:** if you see "Windows protected your PC", click **More info**, then **Run anyway**.
+- **Windows:** right-click the zip and choose **Extract All**, then open the `FileOrganizer` folder and double-click `FileOrganizer.exe`. Keep the `_internal` folder next to the exe, because the app needs it. If you see "Windows protected your PC", click **More info**, then **Run anyway**.
 - **macOS:** unzip the file, then right-click the app and choose **Open**, then **Open** again. If it is still blocked, go to **System Settings → Privacy & Security** and click **Open Anyway**.
 - **Linux:** extract the archive, then run `./FileOrganizer` in a terminal. If it won't run, make it executable first with `chmod +x FileOrganizer`.
 
@@ -109,16 +109,16 @@ Install PyInstaller and build for the system you're on:
 
 ```
 pip install pyinstaller
-pyinstaller --noconfirm --onefile --windowed --collect-all customtkinter --name FileOrganizer main.py
+python -m PyInstaller --noconfirm --windowed --collect-all customtkinter --name FileOrganizer main.py
 ```
 
-(On Linux, leave out `--windowed`. On macOS, leave out `--onefile`.)
+On Windows this creates a folder at `dist/FileOrganizer` containing `FileOrganizer.exe` and an `_internal` folder. On macOS it creates `dist/FileOrganizer.app`. On Linux, add `--onefile` and leave out `--windowed` to get a single file.
 
-The result appears in the `dist` folder. PyInstaller can only build for the system it runs on, so the Releases page uses GitHub Actions to build all four versions. To publish a new release, push a version tag:
+PyInstaller can only build for the system it runs on, so the Releases page uses GitHub Actions to build all four versions. To publish a new release, push a version tag:
 
 ```
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 ## Project structure
@@ -136,4 +136,4 @@ file_organizer/
 ## Roadmap
 
 - [ ] Undo the last organize
-- [ ] Signed apps, so the first-launch warnings go away
+- [ ] Signed apps, so the first-launch warnings go away (needs a paid certificate)
